@@ -2,9 +2,15 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 import dotenv from "dotenv";
+import { fileURLToPath } from "url";
+import { dirname, join } from "path";
+import * as trading from "./trading/unified.js";
+import type { Platform, Side, OrderType } from "./trading/types.js";
 
-// Load environment variables
-dotenv.config();
+// Load environment variables from the package directory
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = dirname(__filename);
+dotenv.config({ path: join(__dirname, "..", ".env") });
 
 const baseURL = process.env.POLYROUTER_BASE_URL || "https://api.polyrouter.io";
 const apiKey = process.env.POLYROUTER_API_KEY;
@@ -13,6 +19,9 @@ if (!apiKey) {
   console.error("Error: POLYROUTER_API_KEY environment variable not set");
   process.exit(1);
 }
+
+// Type assertion after the check above guarantees apiKey is defined
+const API_KEY: string = apiKey;
 
 // Initialize MCP server
 const server = new McpServer({
@@ -40,7 +49,7 @@ async function makeRequest(
 
   const response = await fetch(url.toString(), {
     headers: {
-      "X-API-Key": apiKey,
+      "X-API-Key": API_KEY,
       Accept: "application/json",
     },
   });
@@ -58,8 +67,8 @@ async function makeRequest(
 // ===================
 
 server.tool(
-  "polyrouter_health_check",
-  "Check the health status of the Polyrouter API",
+  "health_check",
+  "Check API health status including database connectivity, uptime, and version",
   {},
   async () => {
     try {
@@ -77,8 +86,8 @@ server.tool(
 );
 
 server.tool(
-  "polyrouter_get_api_info",
-  "Get information about the Polyrouter API and available endpoints",
+  "get_api_info",
+  "Get API information including version and list of available endpoints",
   {},
   async () => {
     try {
@@ -100,13 +109,13 @@ server.tool(
 // ===================
 
 server.tool(
-  "polyrouter_list_markets",
+  "list_markets",
   "List prediction markets from Polymarket, Kalshi, Limitless, and Manifold with filtering and pagination",
   {
     limit: z
       .string()
       .optional()
-      .describe("Number of items to return (max 100)"),
+      .describe("Number of markets to return (max 100)"),
     cursor: z.string().optional().describe("Pagination cursor from previous response"),
     platform: z
       .enum(["polymarket", "kalshi", "limitless", "manifold"])
@@ -119,7 +128,7 @@ server.tool(
     query: z
       .string()
       .optional()
-      .describe("Search query - switches to search mode"),
+      .describe("Search query to filter markets"),
     include_raw: z
       .enum(["true", "false"])
       .optional()
@@ -141,8 +150,8 @@ server.tool(
 );
 
 server.tool(
-  "polyrouter_get_market",
-  "Get a specific market by ID with all details and current prices",
+  "get_market",
+  "Get detailed information about a specific market including current prices and outcomes",
   {
     id: z.string().describe("Market ID (e.g., KXELONMARS-99)"),
     platform: z
@@ -171,8 +180,8 @@ server.tool(
 );
 
 server.tool(
-  "polyrouter_get_market_orderbook",
-  "Get real-time orderbook (bids and asks) for a specific market",
+  "get_orderbook",
+  "Get real-time orderbook with bids and asks for a specific market",
   {
     id: z.string().describe("Market ID"),
     platform: z
@@ -201,13 +210,13 @@ server.tool(
 // ===================
 
 server.tool(
-  "polyrouter_list_events",
-  "List events from prediction market platforms with filtering and pagination",
+  "list_events",
+  "List events (groups of related markets) with filtering and pagination",
   {
     limit: z
       .string()
       .optional()
-      .describe("Number of items to return (max 100)"),
+      .describe("Number of events to return (max 100)"),
     cursor: z.string().optional().describe("Pagination cursor"),
     platform: z
       .enum(["polymarket", "kalshi", "limitless", "manifold"])
@@ -218,7 +227,7 @@ server.tool(
       .enum(["open", "closed", "resolved", "paused", "unopened"])
       .optional()
       .describe("Filter by status"),
-    query: z.string().optional().describe("Search query"),
+    query: z.string().optional().describe("Search query to filter events"),
     include_raw: z
       .enum(["true", "false"])
       .optional()
@@ -244,8 +253,8 @@ server.tool(
 );
 
 server.tool(
-  "polyrouter_get_event",
-  "Get a specific event by ID with all associated markets",
+  "get_event",
+  "Get detailed information about a specific event including all associated markets",
   {
     id: z.string().describe("Event ID"),
     platform: z
@@ -274,13 +283,13 @@ server.tool(
 // ===================
 
 server.tool(
-  "polyrouter_list_series",
-  "List series from prediction market platforms with filtering and pagination",
+  "list_series",
+  "List series (collections of related events) with filtering and pagination",
   {
     limit: z
       .string()
       .optional()
-      .describe("Number of items to return (max 100)"),
+      .describe("Number of series to return (max 100)"),
     cursor: z.string().optional().describe("Pagination cursor"),
     platform: z
       .enum(["polymarket", "kalshi", "limitless", "manifold"])
@@ -291,7 +300,7 @@ server.tool(
       .enum(["open", "closed", "resolved", "paused", "unopened"])
       .optional()
       .describe("Filter by status"),
-    query: z.string().optional().describe("Search query"),
+    query: z.string().optional().describe("Search query to filter series"),
     include_raw: z
       .enum(["true", "false"])
       .optional()
@@ -299,7 +308,7 @@ server.tool(
     include_nested: z
       .enum(["true", "false"])
       .optional()
-      .describe("Include nested data"),
+      .describe("Include nested events data"),
   },
   async (params) => {
     try {
@@ -317,8 +326,8 @@ server.tool(
 );
 
 server.tool(
-  "polyrouter_get_series",
-  "Get a specific series by ID with all associated events",
+  "get_series",
+  "Get detailed information about a specific series including all associated events",
   {
     id: z.string().describe("Series ID"),
     platform: z
@@ -347,8 +356,8 @@ server.tool(
 // ===================
 
 server.tool(
-  "polyrouter_list_platforms",
-  "Get all available prediction market platforms with health status and features",
+  "list_platforms",
+  "Get all available prediction market platforms (Polymarket, Kalshi, Limitless, Manifold) with their status",
   {},
   async () => {
     try {
@@ -370,10 +379,10 @@ server.tool(
 // ===================
 
 server.tool(
-  "polyrouter_search",
-  "Search for markets across all platforms by keyword",
+  "search_markets",
+  "Search for markets across all prediction market platforms by keyword",
   {
-    q: z.string().describe("Search query string (required)"),
+    q: z.string().describe("Search query string"),
     limit: z
       .string()
       .optional()
@@ -403,10 +412,10 @@ server.tool(
 // ===================
 
 server.tool(
-  "polyrouter_get_trades",
-  "Get historical trades for a specific market",
+  "get_trades",
+  "Get historical trade data for a specific market with pagination",
   {
-    market_id: z.string().describe("Market ID (required)"),
+    market_id: z.string().describe("Market ID"),
     limit: z
       .string()
       .optional()
@@ -437,14 +446,14 @@ server.tool(
 // ===================
 
 server.tool(
-  "polyrouter_get_historical_orderbook",
-  "Get historical orderbook snapshots for a market within a time range (collected every 30 minutes)",
+  "get_historical_orderbook",
+  "Get historical orderbook snapshots for a market within a time range (snapshots every 30 minutes)",
   {
-    market_id: z.string().describe("Market ID (required)"),
+    market_id: z.string().describe("Market ID"),
     start_time: z
       .string()
-      .describe("Start timestamp in Unix milliseconds (required)"),
-    end_time: z.string().describe("End timestamp in Unix milliseconds (required)"),
+      .describe("Start timestamp in Unix milliseconds"),
+    end_time: z.string().describe("End timestamp in Unix milliseconds"),
     platform: z
       .enum(["polymarket", "kalshi"])
       .optional()
@@ -474,12 +483,12 @@ server.tool(
 // ===================
 
 server.tool(
-  "polyrouter_list_games",
-  "List upcoming and recent games from sports prediction markets",
+  "list_games",
+  "List upcoming and recent sports games with betting markets from NFL, NBA, NHL, or MLB",
   {
     league: z
       .enum(["nfl", "nba", "nhl", "mlb"])
-      .describe("League (required: nfl, nba, nhl, or mlb)"),
+      .describe("League to query (nfl, nba, nhl, or mlb)"),
     start_date: z.string().optional().describe("Start date (YYYY-MM-DD)"),
     end_date: z.string().optional().describe("End date (YYYY-MM-DD)"),
     teams: z
@@ -525,8 +534,8 @@ server.tool(
 );
 
 server.tool(
-  "polyrouter_get_game",
-  "Get a specific game by ID with market data from all platforms",
+  "get_game",
+  "Get detailed information about a specific game including market data from all platforms",
   {
     id: z
       .string()
@@ -567,12 +576,12 @@ server.tool(
 // ===================
 
 server.tool(
-  "polyrouter_list_awards",
-  "List award markets (MVP, DPOY, OPOY, etc.) for a league",
+  "list_awards",
+  "List sports award markets (MVP, DPOY, OPOY, etc.) for a league",
   {
     league: z
       .enum(["nfl", "nba", "nhl", "mlb"])
-      .describe("League (required)"),
+      .describe("League to query"),
     award_type: z
       .string()
       .optional()
@@ -605,8 +614,8 @@ server.tool(
 );
 
 server.tool(
-  "polyrouter_get_award",
-  "Get a specific award with live market data from all platforms",
+  "get_award",
+  "Get detailed information about a specific award including live market data from all platforms",
   {
     id: z.string().describe("Award ID (e.g., nfl_mvp_2024)"),
     platform: z
@@ -639,12 +648,12 @@ server.tool(
 // ===================
 
 server.tool(
-  "polyrouter_list_futures",
-  "List futures markets (Super Bowl, division winners, etc.) for a league",
+  "list_futures",
+  "List futures markets (championship winners, division winners, etc.) for a league",
   {
     league: z
       .enum(["nfl", "nba", "nhl", "mlb"])
-      .describe("League (required)"),
+      .describe("League to query"),
     future_type: z
       .string()
       .optional()
@@ -677,8 +686,8 @@ server.tool(
 );
 
 server.tool(
-  "polyrouter_get_future",
-  "Get a specific future with live market data from all platforms",
+  "get_future",
+  "Get detailed information about a specific futures market including live odds from all platforms",
   {
     id: z.string().describe("Future ID (e.g., nfl_superbowl_2025)"),
     platform: z
@@ -711,13 +720,13 @@ server.tool(
 // ===================
 
 server.tool(
-  "polyrouter_get_league_info",
-  "Get information about supported sports leagues including available endpoints and team counts",
+  "get_league_info",
+  "Get metadata about supported sports leagues including available endpoints and team information",
   {
     league: z
       .enum(["nfl", "nba", "nhl", "mlb"])
       .optional()
-      .describe("Specific league to query (optional, returns all if not specified)"),
+      .describe("Specific league to query (returns all if not specified)"),
     include_teams: z
       .enum(["true", "false"])
       .optional()
@@ -743,16 +752,16 @@ server.tool(
 // ===================
 
 server.tool(
-  "polyrouter_get_profile",
-  "Get user profile information and optionally trading metrics from Kalshi or Polymarket",
+  "get_user_profile",
+  "Get user profile information and trading metrics from Kalshi or Polymarket",
   {
     platform: z
       .enum(["kalshi", "polymarket"])
-      .describe("Platform to query (required: kalshi or polymarket)"),
+      .describe("Platform to query (kalshi or polymarket)"),
     user: z
       .string()
       .describe(
-        "User identifier (required: nickname for Kalshi, wallet address for Polymarket)"
+        "User identifier (nickname for Kalshi, wallet address for Polymarket)"
       ),
     include_metrics: z
       .enum(["true", "false"])
@@ -775,16 +784,16 @@ server.tool(
 );
 
 server.tool(
-  "polyrouter_get_profile_trades",
-  "Get trade history for a user from Kalshi or Polymarket",
+  "get_user_trades",
+  "Get trade history for a user from Kalshi or Polymarket with pagination",
   {
     platform: z
       .enum(["kalshi", "polymarket"])
-      .describe("Platform to query (required)"),
+      .describe("Platform to query (kalshi or polymarket)"),
     user: z
       .string()
       .describe(
-        "User identifier (required: nickname for Kalshi, wallet address for Polymarket)"
+        "User identifier (nickname for Kalshi, wallet address for Polymarket)"
       ),
     limit: z.string().optional().describe("Number of trades to return (max 100)"),
     cursor: z.string().optional().describe("Pagination cursor"),
@@ -809,18 +818,18 @@ server.tool(
 // ===================
 
 server.tool(
-  "polyrouter_get_price_history",
-  "Get historical price data (OHLC candlesticks) for one or more markets",
+  "get_price_history",
+  "Get historical OHLC candlestick price data for one or more markets",
   {
     market_ids: z
       .string()
       .describe(
-        "Comma-separated list of market IDs (max 10, required, e.g., 524153,KXELONMARS-99)"
+        "Comma-separated list of market IDs (max 10, e.g., 524153,KXELONMARS-99)"
       ),
     start_ts: z
       .string()
-      .describe("Start timestamp in Unix seconds (required)"),
-    end_ts: z.string().describe("End timestamp in Unix seconds (required)"),
+      .describe("Start timestamp in Unix seconds"),
+    end_ts: z.string().describe("End timestamp in Unix seconds"),
     interval: z
       .enum(["1m", "5m", "1h", "4h", "1d"])
       .optional()
@@ -839,6 +848,322 @@ server.tool(
     } catch (error) {
       return {
         content: [{ type: "text", text: `Error: ${error}` }],
+        isError: true,
+      };
+    }
+  }
+);
+
+// ===================
+// TRADING TOOLS
+// ===================
+
+const platformEnum = z.enum(["kalshi", "polymarket"]);
+const sideEnum = z.enum(["buy", "sell"]);
+const orderTypeEnum = z.enum(["limit", "market"]);
+
+server.tool(
+  "preview_order",
+  "Step 1 of order placement: Preview an order with estimated costs and fees. Returns a preview_id valid for 60 seconds.",
+  {
+    platform: platformEnum.describe("Trading platform (kalshi or polymarket)"),
+    market_id: z.string().describe("Market ID or ticker"),
+    side: sideEnum.describe("Order side (buy or sell)"),
+    price: z.string().describe("Price (0-1 for probability, e.g., '0.65' for 65%)"),
+    size: z.string().describe("Number of contracts"),
+    order_type: orderTypeEnum.optional().default("limit").describe("Order type (limit or market)"),
+  },
+  async (params) => {
+    try {
+      const preview = await trading.previewOrder({
+        platform: params.platform as Platform,
+        market_id: params.market_id,
+        side: params.side as Side,
+        price: parseFloat(params.price),
+        size: parseFloat(params.size),
+        order_type: (params.order_type || "limit") as OrderType,
+      });
+
+      return {
+        content: [{
+          type: "text",
+          text: JSON.stringify({
+            message: "Order preview created. Call confirm_order with the preview_id to execute.",
+            preview_id: preview.preview_id,
+            expires_in_seconds: Math.round((preview.expires_at - Date.now()) / 1000),
+            details: {
+              platform: preview.platform,
+              market_id: preview.market_id,
+              market_title: preview.market_title,
+              side: preview.side,
+              price: preview.price,
+              size: preview.size,
+              order_type: preview.order_type,
+              estimated_cost: preview.estimated_cost,
+              estimated_fees: preview.estimated_fees,
+              estimated_total: preview.estimated_total,
+            },
+          }, null, 2),
+        }],
+      };
+    } catch (error: any) {
+      return {
+        content: [{ type: "text", text: `Error: ${error.message || error}` }],
+        isError: true,
+      };
+    }
+  }
+);
+
+server.tool(
+  "confirm_order",
+  "Step 2 of order placement: Execute a previously previewed order. Must be called within 60 seconds of preview.",
+  {
+    preview_id: z.string().describe("Preview ID from preview_order"),
+  },
+  async (params) => {
+    try {
+      const result = await trading.confirmOrder(params.preview_id);
+
+      return {
+        content: [{
+          type: "text",
+          text: JSON.stringify({
+            message: "Order executed successfully",
+            order: result,
+          }, null, 2),
+        }],
+      };
+    } catch (error: any) {
+      return {
+        content: [{ type: "text", text: `Error: ${error.message || error}` }],
+        isError: true,
+      };
+    }
+  }
+);
+
+server.tool(
+  "cancel_order",
+  "Cancel a specific order by ID",
+  {
+    platform: platformEnum.describe("Trading platform"),
+    order_id: z.string().describe("Order ID to cancel"),
+  },
+  async (params) => {
+    try {
+      await trading.cancelOrder(params.platform as Platform, params.order_id);
+
+      return {
+        content: [{
+          type: "text",
+          text: JSON.stringify({
+            message: "Order canceled successfully",
+            platform: params.platform,
+            order_id: params.order_id,
+          }, null, 2),
+        }],
+      };
+    } catch (error: any) {
+      return {
+        content: [{ type: "text", text: `Error: ${error.message || error}` }],
+        isError: true,
+      };
+    }
+  }
+);
+
+server.tool(
+  "cancel_all_orders",
+  "Cancel all open orders, optionally for a specific market",
+  {
+    platform: platformEnum.describe("Trading platform"),
+    market_id: z.string().optional().describe("Optional: Cancel only orders for this market"),
+  },
+  async (params) => {
+    try {
+      const count = await trading.cancelAllOrders(
+        params.platform as Platform,
+        params.market_id
+      );
+
+      return {
+        content: [{
+          type: "text",
+          text: JSON.stringify({
+            message: count >= 0 ? `Canceled ${count} orders` : "All orders canceled",
+            platform: params.platform,
+            market_id: params.market_id || "all markets",
+          }, null, 2),
+        }],
+      };
+    } catch (error: any) {
+      return {
+        content: [{ type: "text", text: `Error: ${error.message || error}` }],
+        isError: true,
+      };
+    }
+  }
+);
+
+server.tool(
+  "get_orders",
+  "Get open or all orders for a platform",
+  {
+    platform: platformEnum.describe("Trading platform"),
+    status: z.enum(["open", "filled", "canceled", "pending"]).optional().describe("Filter by order status"),
+    market_id: z.string().optional().describe("Filter by market ID"),
+  },
+  async (params) => {
+    try {
+      const orders = await trading.getOrders(params.platform as Platform, {
+        status: params.status as any,
+        market_id: params.market_id,
+      });
+
+      return {
+        content: [{
+          type: "text",
+          text: JSON.stringify({
+            platform: params.platform,
+            count: orders.length,
+            orders,
+          }, null, 2),
+        }],
+      };
+    } catch (error: any) {
+      return {
+        content: [{ type: "text", text: `Error: ${error.message || error}` }],
+        isError: true,
+      };
+    }
+  }
+);
+
+server.tool(
+  "amend_order",
+  "Modify an existing order's price or size (Kalshi only - Polymarket requires cancel and replace)",
+  {
+    platform: platformEnum.describe("Trading platform"),
+    order_id: z.string().describe("Order ID to amend"),
+    price: z.string().optional().describe("New price (optional)"),
+    size: z.string().optional().describe("New size (optional)"),
+  },
+  async (params) => {
+    try {
+      const result = await trading.amendOrder({
+        platform: params.platform as Platform,
+        order_id: params.order_id,
+        price: params.price ? parseFloat(params.price) : undefined,
+        size: params.size ? parseFloat(params.size) : undefined,
+      });
+
+      return {
+        content: [{
+          type: "text",
+          text: JSON.stringify({
+            message: "Order amended successfully",
+            order: result,
+          }, null, 2),
+        }],
+      };
+    } catch (error: any) {
+      return {
+        content: [{ type: "text", text: `Error: ${error.message || error}` }],
+        isError: true,
+      };
+    }
+  }
+);
+
+server.tool(
+  "get_balance",
+  "Get account balance for a trading platform",
+  {
+    platform: platformEnum.describe("Trading platform"),
+  },
+  async (params) => {
+    try {
+      const balance = await trading.getBalance(params.platform as Platform);
+
+      return {
+        content: [{
+          type: "text",
+          text: JSON.stringify(balance, null, 2),
+        }],
+      };
+    } catch (error: any) {
+      return {
+        content: [{ type: "text", text: `Error: ${error.message || error}` }],
+        isError: true,
+      };
+    }
+  }
+);
+
+server.tool(
+  "get_positions",
+  "Get current positions for a trading platform",
+  {
+    platform: platformEnum.describe("Trading platform"),
+    market_id: z.string().optional().describe("Filter by market ID"),
+  },
+  async (params) => {
+    try {
+      const positions = await trading.getPositions(
+        params.platform as Platform,
+        params.market_id
+      );
+
+      return {
+        content: [{
+          type: "text",
+          text: JSON.stringify({
+            platform: params.platform,
+            count: positions.length,
+            positions,
+          }, null, 2),
+        }],
+      };
+    } catch (error: any) {
+      return {
+        content: [{ type: "text", text: `Error: ${error.message || error}` }],
+        isError: true,
+      };
+    }
+  }
+);
+
+server.tool(
+  "get_fills",
+  "Get trade fill history for a platform",
+  {
+    platform: platformEnum.describe("Trading platform"),
+    limit: z.string().optional().describe("Number of fills to return"),
+    cursor: z.string().optional().describe("Pagination cursor"),
+  },
+  async (params) => {
+    try {
+      const result = await trading.getFills(params.platform as Platform, {
+        limit: params.limit ? parseInt(params.limit) : undefined,
+        cursor: params.cursor,
+      });
+
+      return {
+        content: [{
+          type: "text",
+          text: JSON.stringify({
+            platform: params.platform,
+            count: result.data.length,
+            has_more: result.has_more,
+            cursor: result.cursor,
+            fills: result.data,
+          }, null, 2),
+        }],
+      };
+    } catch (error: any) {
+      return {
+        content: [{ type: "text", text: `Error: ${error.message || error}` }],
         isError: true,
       };
     }
