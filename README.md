@@ -1,3 +1,5 @@
+
+
 # Polyrouter MCP
 
 Model Context Protocol (MCP) server for [Polyrouter](https://polyrouter.io) - a unified API for prediction markets.
@@ -28,6 +30,7 @@ POLYROUTER_BASE_URL=https://api-v2.polyrouter.io
 KALSHI_API_KEY=
 KALSHI_API_SECRET=        # RSA private key (single line with \n)
 POLYMARKET_PRIVATE_KEY=   # Ethereum private key (0x...)
+POLYMARKET_FUNDER_ADDRESS=  # Your Polymarket profile address (optional)
 ```
 
 Get your Polyrouter API key from [polyrouter.io](https://polyrouter.io).
