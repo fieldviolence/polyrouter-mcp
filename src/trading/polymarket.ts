@@ -17,6 +17,7 @@ import type {
   OrderStatus,
 } from "./types.js";
 import { TradingError, CredentialsNotConfiguredError } from "./types.js";
+import { resolveOptionalBuilderConfig } from "./builderConfig.js";
 
 const POLYMARKET_CLOB_URL = "https://clob.polymarket.com";
 const POLYGON_CHAIN_ID = 137;
@@ -47,15 +48,30 @@ export class PolymarketClient implements TradingClient {
 
     try {
       const wallet = new ethers.Wallet(this.privateKey!);
+      const builderConfig = await resolveOptionalBuilderConfig();
 
-      this.client = new ClobClient(
-        POLYMARKET_CLOB_URL,
-        POLYGON_CHAIN_ID,
-        wallet as any, // Type assertion needed due to ethers v5/v6 differences
-        undefined, // creds - will be derived
-        0, // signatureType: 0 for EOA wallets
-        this.funderAddress || undefined
-      );
+      if (builderConfig) {
+        this.client = new ClobClient(
+          POLYMARKET_CLOB_URL,
+          POLYGON_CHAIN_ID,
+          wallet as any, // Type assertion needed due to ethers v5/v6 differences
+          undefined, // creds - will be derived
+          0, // signatureType: 0 for EOA wallets
+          this.funderAddress || undefined,
+          undefined, // geoBlockToken
+          undefined, // useServerTime
+          builderConfig
+        );
+      } else {
+        this.client = new ClobClient(
+          POLYMARKET_CLOB_URL,
+          POLYGON_CHAIN_ID,
+          wallet as any, // Type assertion needed due to ethers v5/v6 differences
+          undefined, // creds - will be derived
+          0, // signatureType: 0 for EOA wallets
+          this.funderAddress || undefined
+        );
+      }
 
       // Derive or create API key
       await this.client.createOrDeriveApiKey();
